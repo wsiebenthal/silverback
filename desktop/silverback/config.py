@@ -114,6 +114,11 @@ def _parse_action(item: object, index: int) -> Action:
     if not isinstance(action_type, str) or not action_type.strip():
         raise ConfigError(f"{label}.type must be a non-empty string")
     action_type = action_type.strip()
+    if action_type not in KNOWN_ACTIONS:
+        known = ", ".join(sorted(KNOWN_ACTIONS))
+        raise ConfigError(
+            f"{label}.type {action_type!r} is not a known action (expected one of: {known})"
+        )
     match = item.get("match")
     if not isinstance(match, str) or not match.strip():
         raise ConfigError(f"{label}.match must be a non-empty string")

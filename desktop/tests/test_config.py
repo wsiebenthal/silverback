@@ -85,6 +85,18 @@ def test_rejects_invalid_config(tmp_path, payload):
         load_config(path)
 
 
+def test_rejects_misspelled_action_type(tmp_path):
+    payload = _valid(actions=[{"type": "minimise", "match": "Notes"}])
+    with pytest.raises(ConfigError, match="minimise"):
+        load_config(_write(tmp_path, payload))
+
+
+def test_accepts_stub_action_types(tmp_path):
+    payload = _valid(actions=[{"type": "hide", "match": "Notes"}])
+    config = load_config(_write(tmp_path, payload))
+    assert config.actions[0].type == "hide"
+
+
 def test_missing_file(tmp_path):
     with pytest.raises(ConfigError, match="could not read"):
         load_config(tmp_path / "missing.json")
