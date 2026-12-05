@@ -14,7 +14,10 @@ import time
 
 import pytest
 
+from silverback.backends import LinuxBackend
 from silverback.cli import main
+from silverback.config import load_config
+from silverback.listener import Debouncer, Session, handle_line
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("DISPLAY")
@@ -96,6 +99,79 @@ def test_simulated_trigger_minimizes_a_window(tmp_path, capsys):
                 break
             time.sleep(0.1)
         assert "_NET_WM_STATE_HIDDEN" in last, last
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+
+def _wait_hidden(window_id: str, hidden: bool) -> str:
+    deadline = time.time() + 2
+    last = ""
+    while time.time() < deadline:
+        last = _wm_state(window_id)
+        if ("_NET_WM_STATE_HIDDEN" in last) == hidden:
+            return last
+        time.sleep(0.1)
+    return last
+
+
+def test_listen_restores_a_minimized_window(tmp_path):
+    """Minimize and restore one xmessage window in a single listen session.
+
+    This checks windowmap on the X11 display available here. It does not
+    exercise macOS, Windows, or a PIR module.
+    """
+    title = f"SilverBackRestore{os.getpid()}"
+    config_path = tmp_path / "config.json"
+    config_path.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "debounce_ms": 0,
+                "warmup_ms": 60000,
+                "actions": [{"type": "minimize", "match": title, "enabled": True}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    config = load_config(config_path)
+    proc = subprocess.Popen(
+        ["xmessage", "-title", title, "-buttons", "close", "-timeout", "30", "silverback restore test"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        window_id = _wait_visible(title)
+        backend = LinuxBackend()
+        session = Session()
+        debouncer = Debouncer(0)
+        approach = handle_line(
+            json.dumps({"v": 1, "type": "presence", "state": "approach", "uptime_ms": 70000}),
+            config,
+            backend,
+            debouncer,
+            0,
+            session,
+        )
+        assert approach is not None and approach.results[0].ok, approach
+        assert window_id in approach.results[0].targets
+        hidden = _wait_hidden(window_id, True)
+        assert "_NET_WM_STATE_HIDDEN" in hidden, hidden
+
+        restored = handle_line(
+            json.dumps({"v": 1, "type": "presence", "state": "clear", "uptime_ms": 90000}),
+            config,
+            backend,
+            debouncer,
+            1000,
+            session,
+        )
+        assert restored is not None and restored.results[0].ok, restored
+        shown = _wait_hidden(window_id, False)
+        assert "_NET_WM_STATE_HIDDEN" not in shown, shown
     finally:
         proc.terminate()
         try:

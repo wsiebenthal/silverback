@@ -32,6 +32,8 @@ Scope: about 18 hours.
 
 Test every action with `silverback trigger` and a `clear` line on stdin. No board.
 
+Status: `listen` restores windows it minimized in that process when `clear` arrives after sensor warmup. Linux X11 was checked with `windowmap` on an `xmessage` window. macOS and Windows restore code is present and was not run on those systems. Hide, close, and focus are still stubs. The session list is in memory only.
+
 - Implement `hide`, `close`, and `focus` next to the minimize path that exists now
 - `focus` launches the configured safe app when it is not already running
 - On `clear`, restore what this session minimized, hid, or closed, from a small session log
@@ -45,6 +47,8 @@ Test every action with `silverback trigger` and a `clear` line on stdin. No boar
 ## Phase 2 — Session rules you can rehearse from a log
 
 Scope: about 10 hours.
+
+Status: a second approach while a `listen` session is open does not run actions again, and `clear` ends that session and restores minimized windows. Cooldown, quiet hours, and a log file beyond the in-memory session are not implemented.
 
 - Occupancy: a second `approach` while a session is already open does not run the list again
 - Cooldown and quiet hours in the rules file
@@ -255,6 +259,8 @@ Do this only when an ESP32 and a sensor are on the desk. The software product do
 ### H1 — ESP32 on a bench
 
 Scope: about 12 hours.
+
+Status: the sketch calls a host-tested debounce state machine that holds presence edges for 60 seconds, then emits the debounced level once. `make test-firmware` runs that test. The image was not flashed, PlatformIO was not re-run, and there is no CI compile of the board image. The desktop ignores presence lines whose `uptime_ms` is below `warmup_ms`, which is what a board running an older 0.1.0 image needs.
 
 - Flash `esp32dev`, capture a real session, and check it against [docs/protocol.md](docs/protocol.md)
 - Measure the PIR module's OUT pin and record the voltage next to the wiring notes

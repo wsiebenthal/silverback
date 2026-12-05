@@ -29,6 +29,7 @@ def test_example_config_loads():
     config = load_config(ROOT / "desktop" / "silverback.config.example.json")
     assert config.version == 1
     assert config.debounce_ms == 2000
+    assert config.warmup_ms == 60000
     assert config.serial.port is None
     assert config.serial.baud == 115200
     assert len(config.actions) == 1
@@ -48,6 +49,7 @@ def test_defaults_and_extra_keys(tmp_path):
     )
     config = load_config(path)
     assert config.debounce_ms == 2000
+    assert config.warmup_ms == 60000
     assert config.serial.port is None
     assert config.serial.baud == 115200
     assert config.actions[0].enabled is True
@@ -68,6 +70,8 @@ def test_blank_port_becomes_none(tmp_path):
         {"version": 2, "actions": []},
         {"version": True, "actions": []},
         {"version": 1, "debounce_ms": -1, "actions": []},
+        {"version": 1, "warmup_ms": -1, "actions": []},
+        {"version": 1, "warmup_ms": True, "actions": []},
         {"version": 1, "serial": [], "actions": []},
         {"version": 1, "serial": {"baud": 0}, "actions": []},
         {"version": 1, "serial": {"port": 7}, "actions": []},

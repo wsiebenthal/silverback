@@ -11,7 +11,7 @@ from silverback import __version__
 from silverback.actions import exit_code_for, format_result, run_actions
 from silverback.backends import describe_minimize_support, get_backend
 from silverback.config import ConfigError, load_config, resolve_config_path
-from silverback.listener import Debouncer, Outcome, handle_line
+from silverback.listener import Debouncer, Outcome, Session, handle_line
 from silverback.serial_io import SerialError, iter_serial_lines
 
 
@@ -120,6 +120,7 @@ def cmd_listen(args: argparse.Namespace) -> int:
 
     backend = get_backend()
     debouncer = Debouncer(config.debounce_ms)
+    session = Session()
     try:
         for line in lines:
             outcome = handle_line(
@@ -128,6 +129,7 @@ def cmd_listen(args: argparse.Namespace) -> int:
                 backend,
                 debouncer,
                 _now_ms(),
+                session,
                 dry_run=args.dry_run,
             )
             _print_outcome(outcome)
@@ -151,6 +153,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     enabled = [action for action in config.actions if action.enabled]
     print(f"config: {path}")
     print(f"debounce_ms: {config.debounce_ms}")
+    print(f"warmup_ms: {config.warmup_ms}")
     print(f"serial: port={config.serial.port or '(none)'} baud={config.serial.baud}")
     print(f"enabled actions: {len(enabled)}")
     for action in enabled:
@@ -164,6 +167,7 @@ def cmd_check_config(args: argparse.Namespace) -> int:
     print(f"config: {path}")
     print(f"version: {config.version}")
     print(f"debounce_ms: {config.debounce_ms}")
+    print(f"warmup_ms: {config.warmup_ms}")
     print(f"serial: port={config.serial.port or '(none)'} baud={config.serial.baud}")
     for action in config.actions:
         state = "enabled" if action.enabled else "disabled"

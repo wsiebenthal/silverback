@@ -29,9 +29,11 @@ Unknown fields are ignored so a later firmware can add keys without breaking an 
 
 `hello` is written once from `setup()`. The desktop logs the firmware version and transport. It does not run actions.
 
-`presence` with `state` `approach` means the pin has settled at the active level (HIGH by default) for the firmware debounce, which is 200 ms. The desktop runs the enabled actions, then ignores further `approach` lines until `debounce_ms` has passed on the computer's clock (2000 ms in the example config). A `clear` does not reset that window. The one-shot command `silverback trigger` does not consult the debouncer; it always runs the actions once.
+`presence` with `state` `approach` means the pin has settled at the active level (HIGH by default) for the firmware debounce, which is 200 ms. If `uptime_ms` is present and below `warmup_ms` (60000 by default, 0 disables it), the desktop logs the line and does not run actions. That covers the first minute of an HC-SR501, including a stock 0.1.0 sketch that still emits those edges. A line with no `uptime_ms` is not treated as warmup. Warmup uses the sensor clock, not the time between lines in a file.
 
-`presence` with `state` `clear` means the pin has settled away from the active level. The desktop logs the line. Putting windows back is not implemented.
+Outside warmup, the desktop runs the enabled actions and remembers windows it minimized. Further `approach` lines in that same `listen` process do not run the list again until `clear`. Separately, an `approach` inside `debounce_ms` on the computer's clock (2000 ms in the example) is logged and dropped. A `clear` does not reset that window. `hello` resets the debounce window and does not forget the minimized windows. The one-shot command `silverback trigger` does not consult warmup, the debouncer, or restore.
+
+`presence` with `state` `clear` means the pin has settled away from the active level. During warmup the desktop logs it and does not restore. After warmup, `listen` restores the windows it minimized in that process. `trigger` does not restore, because it exits before a `clear` arrives. The memory is not written to disk.
 
 `heartbeat` is written every 30 seconds. The desktop logs it. It does not include whether someone is currently present, so a listener that attaches in the middle of an occupancy waits for the next edge. Carrying that state on the heartbeat is future work.
 
@@ -42,14 +44,18 @@ Unknown fields are ignored so a later firmware can add keys without breaking an 
 | Input | Desktop result in 0.1.0 |
 | --- | --- |
 | `hello` | Log `hello fw=… transport=…`. |
-| `presence` / `approach`, outside the debounce window | Run enabled actions. |
+| `presence` / `approach`, `uptime_ms` below `warmup_ms` | Log `approach ignored during sensor warmup`. |
+| `presence` / `approach`, outside warmup, debounce, and any open session | Run enabled actions and remember minimized windows. |
 | `presence` / `approach`, inside the debounce window | Log `approach suppressed by debounce`. |
-| `presence` / `clear` | Log that restore is not implemented. |
+| `presence` / `approach`, session already open | Log `approach ignored; session already open`. |
+| `presence` / `clear`, during warmup | Log `clear ignored during sensor warmup`. |
+| `presence` / `clear`, windows were minimized | Restore them. |
+| `presence` / `clear`, nothing to restore | Log `clear received; nothing to restore`. |
 | `heartbeat` | Log `heartbeat`. |
 | Empty line | Skip. |
 | Anything the parser rejects | Log `ignored: …` and keep reading. |
 
-`silverback listen` stays up when an action fails (a window title that is not open, for example). `silverback trigger` exits `1` when an implemented action fails, and exits `2` when the config or the serial port is unusable. Stub actions (`hide`, `close`, `focus`) are reported and do not by themselves change the exit code.
+`silverback listen` stays up when an action fails (a window title that is not open, for example). A failed restore still ends the session. `silverback trigger` exits `1` when an implemented action fails, and exits `2` when the config or the serial port is unusable. Stub actions (`hide`, `close`, `focus`) are reported and do not by themselves change the exit code.
 
 ## Browser message
 
@@ -66,11 +72,11 @@ This is separate from the sensor line. The extension service worker accepts a ru
 ```json
 {"v":1,"type":"hello","sensor":"pir","transport":"usb-serial","fw":"0.1.0","seq":0,"uptime_ms":20}
 {"v":1,"type":"presence","state":"approach","sensor":"pir","transport":"usb-serial","fw":"0.1.0","seq":1,"uptime_ms":800}
-{"v":1,"type":"presence","state":"clear","sensor":"pir","transport":"usb-serial","fw":"0.1.0","seq":2,"uptime_ms":5400}
-{"v":1,"type":"heartbeat","sensor":"pir","transport":"usb-serial","fw":"0.1.0","seq":3,"uptime_ms":30020}
+{"v":1,"type":"presence","state":"approach","sensor":"pir","transport":"usb-serial","fw":"0.1.0","seq":2,"uptime_ms":65000}
+{"v":1,"type":"presence","state":"clear","sensor":"pir","transport":"usb-serial","fw":"0.1.0","seq":3,"uptime_ms":90000}
 ```
 
-Replay the longer sample, which includes a second approach that the desktop debounce drops:
+With the default `warmup_ms` of 60000, the line at 800 ms is logged and ignored. The line at 65000 ms runs actions. The clear restores windows minimized by that `listen` process. Replay the longer sample, which also shows a debounced second approach:
 
 ```bash
 python -m silverback listen --stdin --dry-run \

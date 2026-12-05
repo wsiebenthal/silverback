@@ -39,7 +39,7 @@ simulated approach
 
 That window's `_NET_WM_STATE` includes `_NET_WM_STATE_HIDDEN`. The same check is `desktop/tests/test_x11_minimize.py` when `DISPLAY` is set.
 
-Replay a recorded session through the same parser and rules. The second approach arrives immediately, so the 2000 ms debounce drops it. Debounce uses the computer's clock, not `uptime_ms` in the file:
+Replay a recorded session through the same parser and rules. Lines whose `uptime_ms` is below `warmup_ms` (60000 in the example) are the sensor's first minute and do not run actions. That is what keeps a chattering PIR from retriggering the desktop every few seconds after boot. The later approach is outside that window. A second approach is read immediately, so the 2000 ms debounce drops it. Debounce uses the computer's clock, not `uptime_ms`. The clear would restore the window `listen` minimized. This replay is a dry run, so it does not touch windows:
 
 ```bash
 python -m silverback listen --stdin --dry-run \
@@ -49,11 +49,15 @@ python -m silverback listen --stdin --dry-run \
 
 ```text
 hello fw=0.1.0 transport=usb-serial
+approach ignored during sensor warmup
+approach ignored during sensor warmup
+clear ignored during sensor warmup
+heartbeat
 approach
 [ok] minimize 'SilverBack Demo': dry-run: not executed
 approach suppressed by debounce
-heartbeat
-clear received; restoring windows is not implemented yet
+clear
+[ok] restore 'SilverBack Demo': dry-run: not executed
 ```
 
 That is the loop to build against: a trigger in, a rule out. No board, and no camera.
@@ -64,7 +68,7 @@ That is the loop to build against: a trigger in, a rule out. No board, and no ca
 
 1. You write rules in a JSON file: which window titles to match, and what to do.
 2. `silverback trigger` synthesizes an approach and runs the enabled rules. `silverback listen --stdin` plays a log of the same events.
-3. Minimize is implemented (verified on Linux X11; the macOS and Windows backends are in the tree and were not run here). Hide, close, focus, and restore are named and reported as stubs.
+3. Minimize is implemented (verified on Linux X11; the macOS and Windows minimize code is in the tree). On `clear`, `listen` restores windows it minimized in that same process (verified on Linux X11 with `windowmap`). Hide, close, and focus are still stubs. macOS and Windows restore code was not run on those systems.
 4. The extension can switch or close matching tabs when something inside the browser sends a test message. The desktop app does not send that message yet.
 
 ```mermaid
@@ -137,23 +141,24 @@ ROADMAP.md    Software phases first, hardware optional after that
 | Event log replay (`listen --stdin`) | Working. Same parser, debounce, and rules as a live event stream. |
 | Rules file, parser, approach debounce | Working. Unit-tested. |
 | Minimize on Linux X11 | Working via `xdotool`. |
-| Minimize on macOS and Windows | Implemented, not executed in this environment. |
+| Restore on `clear` (Linux X11) | Working in `listen` for windows that process minimized. Checked here: `windowmap` cleared `_NET_WM_STATE_HIDDEN` on an `xmessage` window. |
+| Minimize on macOS and Windows | Implemented. macOS was not run here. Windows minimize was checked by hand on Windows 11 before this change. |
+| Restore on macOS and Windows | Implemented in code (AXMinimized false, and `SW_RESTORE`). Not run on those systems. |
 | Hide, close, focus a safe app | Stub. The CLI prints `[stub]` and leaves the system alone. |
-| Restore on `clear` | Stub. The CLI says restore is not implemented. |
 | Settings UI, hotkey, tray or menu bar | Planned. No code. |
 | Extension tab switch and close | Policy is unit-tested. The popup can send a test trigger. The desktop app does not drive it yet. |
 | Native messaging | Planned. No host program is installed by this repo. |
 | Installers | Planned. Install today is a venv and `pip install -e`. |
 | Privacy and security phases (overlay, lock, profiles, pairing, and the rest) | Planned. Phases 8–18 in the roadmap. No code yet. |
 | Phone trigger over Wi-Fi or BLE | Later software phase. No camera. No code yet. |
-| ESP32 USB-serial sketch | Optional later. The sketch compiles with `pio run -e esp32dev` (PlatformIO `espressif32` 8.0.0). Not flashed. Not required. |
+| ESP32 USB-serial sketch | Optional. Source now holds presence lines for 60 seconds after boot, then emits the debounced level once. That behavior is covered by a host C test, not by a flashed board. PlatformIO was not re-run for this change. A stock 0.1.0 image that still emits warmup edges is handled by the desktop `warmup_ms` guard. |
 | Battery, enclosure | Optional later. No code. |
 
 ## TODO
 
 The near-term work is software you can build and test with `silverback trigger` and `listen --stdin`. It is tracked as phases in [ROADMAP.md](ROADMAP.md):
 
-- Hide, close, focus, and restore on macOS, Windows, and Linux (about 18 hours)
+- Hide, close, and focus on macOS, Windows, and Linux. Restore of windows `listen` minimized is in place on Linux X11; macOS and Windows restore code was not run there (about 18 hours for the whole phase)
 - Session rules: cooldown, quiet hours, and a replay log (about 10 hours)
 - A settings UI for the rules list (about 16 hours)
 - Native messaging so a trigger drives the extension (about 14 hours)
@@ -197,6 +202,7 @@ Version 1 is one JSON object per line. `silverback trigger` synthesizes an appro
 {
   "version": 1,
   "debounce_ms": 2000,
+  "warmup_ms": 60000,
   "serial": { "port": null, "baud": 115200 },
   "actions": [
     { "type": "minimize", "match": "SilverBack Demo", "enabled": true }
@@ -213,7 +219,11 @@ Search order: `--config`, then `SILVERBACK_CONFIG`, then `./silverback.config.js
 | `close` | Stub |
 | `focus` | Stub. This is the future "switch to a safe app" action |
 
+`warmup_ms` defaults to 60000. `listen` ignores `presence` lines whose `uptime_ms` is below that value, which is the HC-SR501's noisy first minute on a stock 0.1.0 sketch. Set it to 0 to turn the guard off. A line with no `uptime_ms` is not treated as warmup. The clock is the sensor's `uptime_ms`, not the gap between lines in a replayed file.
+
 `match` is a case-insensitive substring of the window title. A title like `Message - Slack` needs a substring that actually appears. Unknown JSON keys are kept so the file can grow. `silverback check-config` prints the parsed rules.
+
+`clear` restores windows that this `listen` process minimized. The list stays in memory. `silverback trigger` does not wait for `clear`, so it does not restore. A second `approach` while that session is still open does not run the actions again. A `clear` during warmup does not restore. If restore fails, the session still ends so the next real approach can try again.
 
 `serial.port` stays null unless you later attach the optional board. The quick start never opens a port.
 
@@ -229,7 +239,7 @@ No build, and no sensor. In Chrome, load `extension/` as an unpacked extension. 
 
 ## Hardware (optional, later)
 
-Skip this section to build the software. The sketch in `firmware/` is the starting point for a later phase, described in [ROADMAP.md](ROADMAP.md) under **Hardware (optional)**. It is not part of the quick start. `pio run -e esp32dev` succeeds with PlatformIO `espressif32` 8.0.0. The image has not been flashed. Wiring and warmup notes for that later phase are in [firmware/README.md](firmware/README.md).
+Skip this section to build the software. The sketch in `firmware/` is the starting point for a later phase, described in [ROADMAP.md](ROADMAP.md) under **Hardware (optional)**. It is not part of the quick start. An earlier tree completed `pio run -e esp32dev` with PlatformIO `espressif32` 8.0.0. This warmup change was not rebuilt with PlatformIO and has not been flashed. Wiring and warmup notes are in [firmware/README.md](firmware/README.md).
 
 **Planned reference design.** This table is parts for that later phase. It is not a kit, and you do not need any of it to run `silverback trigger`.
 

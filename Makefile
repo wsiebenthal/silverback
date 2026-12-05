@@ -3,8 +3,9 @@
 # that ran `pip install -e "./desktop[dev]"`.
 
 PY ?= python3
+CC ?= gcc
 
-.PHONY: install test test-desktop test-extension check-syntax demo
+.PHONY: install test test-desktop test-extension test-firmware check-syntax demo
 
 install:
 	$(PY) -m pip install -e "./desktop[dev]"
@@ -15,13 +16,19 @@ test-desktop:
 test-extension:
 	node --test extension/tests/*.test.js
 
+test-firmware:
+	mkdir -p firmware/build
+	$(CC) -std=c11 -Wall -Wextra -Werror -I firmware/src -o firmware/build/presence_test \
+		firmware/src/presence.c firmware/test/test_presence.c
+	firmware/build/presence_test
+
 check-syntax:
 	node --check extension/src/background.js
 	node --check extension/src/popup.js
 	node --check extension/src/options.js
 	node --check extension/src/tab_policy.js
 
-test: test-desktop test-extension check-syntax
+test: test-desktop test-extension test-firmware check-syntax
 
 # Opens a titled X11 window and minimizes it with the simulated trigger.
 # Requires xmessage and a window title of "SilverBack Demo" (the example config).
