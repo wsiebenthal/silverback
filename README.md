@@ -270,12 +270,16 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Pick a software phase from the roadmap. 
 
 ## License
 
-[MIT](LICENSE). Copyright (c) 2026 Wesley Siebenthal.
+[PolyForm Noncommercial License 1.0.0](LICENSE) (SPDX `PolyForm-Noncommercial-1.0.0`). Copyright (c) 2026 Wesley Siebenthal.
+
+Personal, hobby, educational, and research use is free. Commercial use requires written permission from Wesley Siebenthal. Companies should contact him through his [GitHub profile](https://github.com/wsiebenthal) or by opening an issue. See [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md).
+
+Versions released before this change remain available under the MIT License. This change applies from this commit on.
 
 ## Credit
 
-Silver Back was created by [Wesley Siebenthal](https://github.com/wsiebenthal). If you use it in a product, a fork, an experiment or a paper, please credit "Silver Back by Wesley Siebenthal" and link back to this repository. This is a request, not a license condition; the MIT license only requires keeping the copyright notice.
+Silver Back was created by [Wesley Siebenthal](https://github.com/wsiebenthal). If you use it in a product, a fork, an experiment or a paper, please credit "Silver Back by Wesley Siebenthal" and link back to this repository. This is a request, not a license condition; the license requires keeping the copyright notice and the required notice.
 
 GitHub's "Cite this repository" button uses [CITATION.cff](CITATION.cff).
 
-The MIT license covers the code, not the name. Please don't call a fork or a product "Silver Back" or use its logo in a way that suggests it is the official project.
+The license covers the code, not the name. Please don't call a fork or a product "Silver Back" or use its logo in a way that suggests it is the official project.
