@@ -35,7 +35,7 @@ A new field or event type updates three places in one change: `docs/protocol.md`
 
 ## Desktop actions
 
-`minimize` is implemented. `hide`, `close`, and `focus` return an explicit stub result. When you implement one, switch it from the stub set to the implemented set in `desktop/silverback/config.py`, add a fake-backend test, and say in the README which operating systems you actually ran.
+`minimize` is implemented. `listen` restores windows it minimized in that process when a `clear` event arrives after sensor warmup. `hide`, `close`, and `focus` return an explicit stub result. When you implement one, switch it from the stub set to the implemented set in `desktop/silverback/config.py`, add a fake-backend test, and say in the README which operating systems you actually ran.
 
 ## Hardware
 

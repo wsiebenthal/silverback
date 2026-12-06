@@ -27,11 +27,15 @@ def test_replay_example_session_dry_run(monkeypatch, capsys):
     assert captured.err == ""
     assert captured.out.splitlines() == [
         "hello fw=0.1.0 transport=usb-serial",
+        "approach ignored during sensor warmup",
+        "approach ignored during sensor warmup",
+        "clear ignored during sensor warmup",
+        "heartbeat",
         "approach",
         "[ok] minimize 'SilverBack Demo': dry-run: not executed",
         "approach suppressed by debounce",
-        "heartbeat",
-        "clear received; restoring windows is not implemented yet",
+        "clear",
+        "[ok] restore 'SilverBack Demo': dry-run: not executed",
     ]
 
 
@@ -110,7 +114,49 @@ def test_doctor_reports_platform(capsys):
     assert "silverback 0.1.0" in captured.out
     assert "minimize:" in captured.out
     assert "extension bridge: planned" in captured.out
+    assert "warmup_ms: 60000" in captured.out
     assert "SilverBack Demo" in captured.out
+
+
+def test_listen_restores_recorded_windows(monkeypatch, tmp_path, capsys):
+    class Backend:
+        def __init__(self):
+            self.minimized = []
+            self.restored = []
+
+        def minimize_matching(self, match):
+            self.minimized.append(match)
+            return ActionResult("minimize", match, True, True, "recorded", ("42",))
+
+        def restore_minimized(self, window_ids):
+            self.restored.extend(window_ids)
+            return ActionResult("restore", "", True, True, "windowmap issued for 1 window(s)", tuple(window_ids))
+
+    backend = Backend()
+    monkeypatch.setattr("silverback.cli.get_backend", lambda: backend)
+    path = tmp_path / "config.json"
+    path.write_text(
+        json.dumps({"version": 1, "debounce_ms": 0, "actions": [{"type": "minimize", "match": "Notes"}]}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        sys,
+        "stdin",
+        StringIO(
+            "\n".join(
+                [
+                    '{"v":1,"type":"presence","state":"approach","uptime_ms":70000}',
+                    '{"v":1,"type":"presence","state":"clear","uptime_ms":90000}',
+                ]
+            )
+        ),
+    )
+    code = main(["listen", "--stdin", "--config", str(path)])
+    captured = capsys.readouterr()
+    assert code == 0
+    assert backend.minimized == ["Notes"]
+    assert backend.restored == ["42"]
+    assert "[ok] restore 'Notes': windowmap issued for 1 window(s)" in captured.out
 
 
 def test_bad_config_exits_2(tmp_path, capsys):

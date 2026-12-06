@@ -9,13 +9,20 @@
 //   GND      --- GND
 //   5V / VIN --> VCC     (the module wants about 5 V)
 // Confirm OUT is 3.3 V before connecting it. ESP32 pins are not 5 V tolerant.
-// HC-SR501 can chatter for up to a minute after power-up. Warmup suppression
-// is not implemented; those edges are reported as real events.
+//
+// HC-SR501 can chatter for up to a minute after power-up. Presence lines are
+// held back for SB_WARMUP_MS (60 seconds) after setup(). The desktop also
+// ignores presence lines whose uptime_ms is below warmup_ms, so a board
+// still running an older image does not retrigger actions during that
+// minute. This source has not been flashed and has not been measured on a
+// board. The host test firmware/test/test_presence.c covers the state machine.
 //
 // The strings below are fixed tokens. Nothing from the pin is copied into
-// the JSON text, so the line stays valid JSON.
+// the JSON text.
 
 #include <Arduino.h>
+
+#include "presence.h"
 
 #ifndef SILVERBACK_PIR_PIN
 #define SILVERBACK_PIR_PIN 27
@@ -31,13 +38,8 @@
 
 static const char *FW_VERSION = "0.1.0";
 static const uint32_t BAUD = 115200;
-static const unsigned long DEBOUNCE_MS = 200;
-static const unsigned long HEARTBEAT_MS = 30000;
 
-static int lastReading = LOW;
-static int stable = -1;
-static unsigned long lastChangeMs = 0;
-static unsigned long lastHeartbeatMs = 0;
+static SbPresence sensor;
 static uint32_t seq = 0;
 
 static void emit(const char *type, const char *state) {
@@ -66,6 +68,10 @@ static void setLed(bool occupied) {
   digitalWrite(SILVERBACK_LED_PIN, occupied ? HIGH : LOW);
 }
 
+static int pinLevel() {
+  return digitalRead(SILVERBACK_PIR_PIN) == HIGH ? 1 : 0;
+}
+
 void setup() {
   if (SILVERBACK_LED_PIN >= 0) {
     pinMode(SILVERBACK_LED_PIN, OUTPUT);
@@ -73,32 +79,29 @@ void setup() {
   }
   pinMode(SILVERBACK_PIR_PIN, INPUT_PULLDOWN);
   Serial.begin(BAUD);
-  lastReading = digitalRead(SILVERBACK_PIR_PIN);
-  lastChangeMs = millis();
-  lastHeartbeatMs = millis();
+  sb_presence_init(&sensor, pinLevel(), millis());
   emit("hello", nullptr);
 }
 
 void loop() {
-  const unsigned long now = millis();
-  const int reading = digitalRead(SILVERBACK_PIR_PIN);
+  const uint32_t now = millis();
+  const int active_high = (SILVERBACK_PIR_ACTIVE == HIGH) ? 1 : 0;
+  const SbEvent event = sb_presence_step(
+      &sensor,
+      pinLevel(),
+      now,
+      active_high,
+      SB_DEBOUNCE_MS,
+      SB_HEARTBEAT_MS,
+      SB_WARMUP_MS);
 
-  if (reading != lastReading) {
-    lastReading = reading;
-    lastChangeMs = now;
-  }
-
-  // Emit on the transition to a level that has held for DEBOUNCE_MS,
-  // including the level seen at boot (stable starts unknown).
-  if (stable != reading && (now - lastChangeMs) >= DEBOUNCE_MS) {
-    stable = reading;
-    const bool occupied = reading == SILVERBACK_PIR_ACTIVE;
+  if (event == SB_EVT_APPROACH || event == SB_EVT_CLEAR) {
+    const bool occupied = event == SB_EVT_APPROACH;
     setLed(occupied);
     emit("presence", occupied ? "approach" : "clear");
+    return;
   }
-
-  if ((now - lastHeartbeatMs) >= HEARTBEAT_MS) {
-    lastHeartbeatMs = now;
+  if (event == SB_EVT_HEARTBEAT) {
     emit("heartbeat", nullptr);
   }
 }

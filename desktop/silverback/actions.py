@@ -15,6 +15,8 @@ class ActionResult:
     implemented: bool
     ok: bool
     detail: str
+    # Window ids or titles the backend changed. listen uses these to restore.
+    targets: tuple[str, ...] = ()
 
 
 class Minimizer(Protocol):

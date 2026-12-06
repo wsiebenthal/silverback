@@ -10,6 +10,8 @@ from pathlib import Path
 IMPLEMENTED_ACTIONS = frozenset({"minimize"})
 STUB_ACTIONS = frozenset({"hide", "close", "focus"})
 KNOWN_ACTIONS = IMPLEMENTED_ACTIONS | STUB_ACTIONS
+# Matches SB_WARMUP_MS in firmware/src/presence.h. 0 turns the desktop guard off.
+DEFAULT_WARMUP_MS = 60000
 
 
 class ConfigError(Exception):
@@ -33,6 +35,7 @@ class SerialSettings:
 class AppConfig:
     version: int
     debounce_ms: int
+    warmup_ms: int
     serial: SerialSettings
     actions: tuple[Action, ...]
 
@@ -80,6 +83,10 @@ def load_config(path: Path) -> AppConfig:
     if isinstance(debounce, bool) or not isinstance(debounce, int) or debounce < 0:
         raise ConfigError("debounce_ms must be an integer >= 0")
 
+    warmup = data.get("warmup_ms", DEFAULT_WARMUP_MS)
+    if isinstance(warmup, bool) or not isinstance(warmup, int) or warmup < 0:
+        raise ConfigError("warmup_ms must be an integer >= 0")
+
     serial_data = data.get("serial", {})
     if serial_data is None:
         serial_data = {}
@@ -101,6 +108,7 @@ def load_config(path: Path) -> AppConfig:
     return AppConfig(
         version=1,
         debounce_ms=debounce,
+        warmup_ms=warmup,
         serial=SerialSettings(port=port, baud=baud),
         actions=actions,
     )

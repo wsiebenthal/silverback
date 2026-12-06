@@ -1,6 +1,7 @@
 {
   "version": 1,
   "debounce_ms": 2000,
+  "warmup_ms": 60000,
   "serial": {
     "port": null,
     "baud": 115200
